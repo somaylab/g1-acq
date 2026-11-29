@@ -4,7 +4,7 @@
 
 (function () {
   var ROOT = "https://one.google.com/g1-sku-report";
-  var VERSION = "v7.12.4";
+  var VERSION = "v7.12.5";
   var COLLECTOR_VERSION = "g1-acq-v7.12-mappings";
   var MODE_NAMES = {
     discount75: "Ultra 3 Bulan 75p (Diskon 75% / Bayar 25%)",
@@ -366,6 +366,86 @@ function createG1MappingConfig(store) {
   var clearMessage = "";
   var quickfixNotice = "";
 
+  var PROBE_TARGETS = [
+    { id: "com.google.gemini.20tb.ai.m.3month_ip_99p", group: "probe", autoSlot: "ultra-20tb", title: "AI Ultra (20 TB / 5x) · 3 Bulan · Diskon 99% [StoreKit 2 Probe]" },
+    { id: "com.google.gemini.20tb.m.3month_ip_99p", group: "probe", autoSlot: "ultra-20tb", title: "AI Ultra (20 TB / 5x) · 3 Bulan · Diskon 99% (Tanpa .ai) [StoreKit 2 Probe]" },
+    { id: "com.google.gemini.2tb.ai.m.1month_ip_99p", group: "probe", autoSlot: "ai-pro-m", title: "AI Pro (5 TB Entitlement) · 1 Bulan · Diskon 99% [StoreKit 2 Probe]" },
+    { id: "com.google.gemini.30tb.ai.m.3month_ip_99p", group: "probe", autoSlot: "ultra-30tb", title: "AI Ultra (30 TB / 5x-20x) · 3 Bulan · Diskon 99% (30tb.ai.m) [StoreKit 2 Probe]" },
+    { id: "com.google.gemini.30tb.ai.pro.m.3month_ip_99p", group: "probe", autoSlot: "ultra-30tb", title: "AI Ultra (30 TB / 5x-20x) · 3 Bulan · Diskon 99% (30tb.ai.pro.m) [StoreKit 2 Probe]" },
+    { id: "com.google.gemini.ai.ultra.m.3month_ip_99p", group: "probe", autoSlot: "ultra-30tb", title: "AI Ultra (30 TB / 5x-20x) · 3 Bulan · Diskon 99% (ai.ultra.m) [StoreKit 2 Probe]" },
+    { id: "com.google.gemini.2tb.ai.m.3month_ip_99p", group: "legacy", autoSlot: "ai-pro-m", title: "AI Pro (2 TB / 5 TB) · 3 Bulan · Diskon 99% [Legacy]" },
+    { id: "g1.ios.30tb.m", group: "turki", autoSlot: "ultra-30tb", title: "Turki AI Ultra 30TB · 2949.99 TRY/bln [Khusus Apple ID Turki]" },
+    { id: "g1.ios.20tb.m", group: "turki", autoSlot: "ultra-20tb", title: "Turki AI Ultra 20TB · 1989.99 TRY/bln [Khusus Apple ID Turki]" },
+    { id: "g1.ios.2tb.y", group: "turki", autoSlot: "pro-2tb-a", title: "Turki Pro 2TB Tahunan · 499.99 TRY/thn [Khusus Apple ID Turki]" },
+    { id: "g1.2tb.ai.12months_ip_90p", group: "legacy", autoSlot: "ai-pro-m", title: "AI Pro 2TB · 12 Bulan · Diskon 90% [Legacy]" }
+  ];
+  var PROBE_SLOTS = [
+    { id: "auto", label: "Otomatis Sesuai Target (Anti-Bentrok)" },
+    { id: "ultra-20tb", label: "Slot Tombol Ultra 20TB (5x)" },
+    { id: "ultra-30tb", label: "Slot Tombol Ultra 30TB (20x)" },
+    { id: "ai-pro-m", label: "Slot Tombol AI Pro 2TB Bulanan (Tanpa Tahunan)" },
+    { id: "ultra-both", label: "Slot Tombol Ultra 20TB + 30TB" },
+    { id: "helium-m", label: "Slot Tombol AI Plus (Helium) Bulanan" },
+    { id: "pro-2tb-a", label: "Slot Tombol Pro 2TB Tahunan" },
+    { id: "all-monthly", label: "Semua Slot Bulanan (AI Pro + AI Plus + Ultra, Tanpa Tahunan)" }
+  ];
+  function inferAutoSlot(targetSku) {
+    for (var i = 0; i < PROBE_TARGETS.length; i += 1) {
+      if (PROBE_TARGETS[i].id === targetSku) return PROBE_TARGETS[i].autoSlot;
+    }
+    var s = String(targetSku || "").toLowerCase();
+    if (s.indexOf("30tb") !== -1 || s.indexOf("ai.ultra") !== -1) return "ultra-30tb";
+    if (s.indexOf("20tb") !== -1) return "ultra-20tb";
+    if (s.indexOf(".y") !== -1 || s.indexOf("annual") !== -1 || s.indexOf("12month") !== -1) return "pro-2tb-a";
+    return "ai-pro-m";
+  }
+  function buildSlotRules(slotId, targetSku) {
+    var sourcesBySlot = {
+      "ultra-20tb": ["g1.ios.20tb.m.v2"],
+      "ultra-30tb": ["g1.ios.30tb.ai.pro.m"],
+      "ultra-both": ["g1.ios.20tb.m.v2", "g1.ios.30tb.ai.pro.m"],
+      "ai-pro-m": ["g1.ios.ai.2tb.m.ip_3mo_75p.acq", "g1.ios.ai.2tb.m.ip_2mo_50p.acq", "g1.ios.2tb.ai.m"],
+      "helium-m": ["g1.ios.helium.m.3month_ip_75p.acq", "g1.ios.helium.m.2month_ip_50p.acq", "g1.ios.helium.m"],
+      "pro-2tb-a": ["g1.ios.2tb.a.1year_ip_5p", "g1.ios.2tb.a.12month_ip_15p", "g1.ios.2tb.a"],
+      "all-monthly": [
+        "g1.ios.ai.2tb.m.ip_3mo_75p.acq", "g1.ios.ai.2tb.m.ip_2mo_50p.acq", "g1.ios.2tb.ai.m",
+        "g1.ios.helium.m.3month_ip_75p.acq", "g1.ios.helium.m.2month_ip_50p.acq", "g1.ios.helium.m",
+        "g1.ios.20tb.m.v2", "g1.ios.30tb.ai.pro.m"
+      ]
+    };
+    var hints = {
+      "ultra-20tb": "Klik tombol beli pada kartu Google AI Ultra 20TB (5x)",
+      "ultra-30tb": "Klik tombol beli pada kartu Google AI Ultra 30TB (20x)",
+      "ultra-both": "Klik tombol beli pada kartu Google AI Ultra 20TB (5x) atau 30TB (20x)",
+      "ai-pro-m": "Pilih tab Bulanan lalu klik tombol beli pada kartu Google AI Pro (2TB)",
+      "helium-m": "Pilih tab Bulanan lalu klik tombol beli pada kartu Google AI Plus",
+      "pro-2tb-a": "Pilih tab Tahunan lalu klik tombol beli pada kartu Premium 2TB",
+      "all-monthly": "Pilih tab Bulanan lalu klik tombol kartu AI Pro 2TB, AI Plus, Ultra 20TB, atau Ultra 30TB"
+    };
+    var resolved = Object.prototype.hasOwnProperty.call(sourcesBySlot, slotId) ? slotId : inferAutoSlot(targetSku);
+    var rules = sourcesBySlot[resolved].filter(function (from) { return from !== targetSku; }).map(function (from) {
+      return { match: "exact", from: from, to: targetSku, enabled: true };
+    });
+    return { slot: resolved, rules: rules, hint: hints[resolved] || "" };
+  }
+  function saveCleanRules(rawRules, message) {
+    var usedIds = Object.create(null);
+    var cleanRules = rawRules.map(function (r, idx) {
+      var rid = engine.newId() + "-" + idx;
+      while (usedIds[rid]) rid = engine.newId() + "-" + idx;
+      usedIds[rid] = true;
+      return { id: rid, match: r.match || "exact", from: r.from, to: r.to, enabled: true };
+    });
+    var saved = engine.save(config.revision, cleanRules, false);
+    if (saved.ok) {
+      config = saved.config;
+      quickfixNotice = message;
+    } else {
+      actionError = saved.error;
+      config = engine.read();
+    }
+  }
+
   if (method === "POST") {
     // Hanya field metadata permintaan berikut yang dibaca; cookie dan otorisasi tidak digunakan.
     var origin = requestHeader("origin");
@@ -432,6 +512,16 @@ function createG1MappingConfig(store) {
     } catch (error) {
       clearMessage = "Antarmuka penyimpanan lokal belum siap.";
     }
+  } else if (!exportJSON && query("probe_target")) {
+    var probeTarget = String(query("probe_target") || "").trim();
+    var probeSlot = String(query("probe_slot") || "auto").trim();
+    if (!engine.validSku(probeTarget)) {
+      actionError = "SKU target probe tidak valid: " + probeTarget;
+    } else {
+      var resolvedSlot = probeSlot === "auto" ? inferAutoSlot(probeTarget) : probeSlot;
+      var built = buildSlotRules(resolvedSlot, probeTarget);
+      saveCleanRules(built.rules, "Probe aktif: " + built.rules.length + " aturan (" + built.slot + " -> " + probeTarget + "). Tutup paksa aplikasi Google/Google One lalu buka ulang /ai, setelah itu: " + built.hint + ".");
+    }
   } else if (!exportJSON && query("jalur")) {
     var j = query("jalur");
     var jSets = {
@@ -439,9 +529,20 @@ function createG1MappingConfig(store) {
         { match: "exact", from: "g1.ios.20tb.m.v2", to: "com.google.gemini.2tb.ai.m.3month_ip_99p", enabled: true }
       ],
       "pro99-all": [
-        { match: "prefix", from: "g1.ios.ai.2tb.", to: "com.google.gemini.2tb.ai.m.3month_ip_99p", enabled: true },
-        { match: "prefix", from: "g1.ios.helium.", to: "com.google.gemini.2tb.ai.m.3month_ip_99p", enabled: true },
-        { match: "prefix", from: "g1.ios.2tb.", to: "com.google.gemini.2tb.ai.m.3month_ip_99p", enabled: true }
+        { match: "exact", from: "g1.ios.ai.2tb.m.ip_3mo_75p.acq", to: "com.google.gemini.2tb.ai.m.3month_ip_99p", enabled: true },
+        { match: "exact", from: "g1.ios.ai.2tb.m.ip_2mo_50p.acq", to: "com.google.gemini.2tb.ai.m.3month_ip_99p", enabled: true },
+        { match: "exact", from: "g1.ios.2tb.ai.m", to: "com.google.gemini.2tb.ai.m.3month_ip_99p", enabled: true },
+        { match: "exact", from: "g1.ios.helium.m.3month_ip_75p.acq", to: "com.google.gemini.2tb.ai.m.3month_ip_99p", enabled: true },
+        { match: "exact", from: "g1.ios.helium.m.2month_ip_50p.acq", to: "com.google.gemini.2tb.ai.m.3month_ip_99p", enabled: true },
+        { match: "exact", from: "g1.ios.helium.m", to: "com.google.gemini.2tb.ai.m.3month_ip_99p", enabled: true }
+      ],
+      "probe-multi": [
+        { match: "exact", from: "g1.ios.20tb.m.v2", to: "com.google.gemini.20tb.ai.m.3month_ip_99p", enabled: true },
+        { match: "exact", from: "g1.ios.30tb.ai.pro.m", to: "com.google.gemini.30tb.ai.pro.m.3month_ip_99p", enabled: true },
+        { match: "exact", from: "g1.ios.ai.2tb.m.ip_3mo_75p.acq", to: "com.google.gemini.2tb.ai.m.1month_ip_99p", enabled: true },
+        { match: "exact", from: "g1.ios.2tb.ai.m", to: "com.google.gemini.2tb.ai.m.1month_ip_99p", enabled: true },
+        { match: "exact", from: "g1.ios.helium.m.3month_ip_75p.acq", to: "com.google.gemini.ai.ultra.m.3month_ip_99p", enabled: true },
+        { match: "exact", from: "g1.ios.helium.m", to: "com.google.gemini.ai.ultra.m.3month_ip_99p", enabled: true }
       ],
       "turki-all": [
         { match: "exact", from: "g1.ios.30tb.ai.pro.m", to: "g1.ios.30tb.m", enabled: true },
@@ -450,29 +551,14 @@ function createG1MappingConfig(store) {
         { match: "exact", from: "g1.ios.2tb.a.12month_ip_15p", to: "g1.ios.2tb.y", enabled: true }
       ],
       "combo": [
-        { match: "prefix", from: "g1.ios.ai.2tb.", to: "com.google.gemini.2tb.ai.m.3month_ip_99p", enabled: true },
-        { match: "prefix", from: "g1.ios.helium.", to: "com.google.gemini.2tb.ai.m.3month_ip_99p", enabled: true },
-        { match: "prefix", from: "g1.ios.2tb.", to: "com.google.gemini.2tb.ai.m.3month_ip_99p", enabled: true },
+        { match: "exact", from: "g1.ios.ai.2tb.m.ip_3mo_75p.acq", to: "com.google.gemini.2tb.ai.m.1month_ip_99p", enabled: true },
+        { match: "exact", from: "g1.ios.2tb.ai.m", to: "com.google.gemini.2tb.ai.m.1month_ip_99p", enabled: true },
         { match: "exact", from: "g1.ios.30tb.ai.pro.m", to: "g1.ios.30tb.m", enabled: true },
         { match: "exact", from: "g1.ios.20tb.m.v2", to: "g1.ios.20tb.m", enabled: true }
       ]
     };
     if (Object.prototype.hasOwnProperty.call(jSets, j)) {
-      var usedIds = Object.create(null);
-      var cleanRules = jSets[j].map(function (r, idx) {
-        var rid = engine.newId() + "-" + idx;
-        while (usedIds[rid]) rid = engine.newId() + "-" + idx;
-        usedIds[rid] = true;
-        return { id: rid, match: r.match, from: r.from, to: r.to, enabled: true };
-      });
-      var jSaved = engine.save(config.revision, cleanRules, false);
-      if (jSaved.ok) {
-        config = jSaved.config;
-        quickfixNotice = "Jalur aktif diperbarui (" + cleanRules.length + " aturan bersih). Buka ulang halaman paket Google One di aplikasi untuk menggunakan konfigurasi baru.";
-      } else {
-        actionError = jSaved.error;
-        config = engine.read();
-      }
+      saveCleanRules(jSets[j], "Jalur aktif diperbarui (" + jSets[j].length + " aturan bersih). Buka ulang halaman paket Google One di aplikasi untuk menggunakan konfigurasi baru.");
     } else {
       actionError = "Jalur tidak dikenali: " + j;
     }
@@ -718,7 +804,13 @@ function createG1MappingConfig(store) {
   }
   function describeSku(id) {
     var exactMap = {
-      "com.google.gemini.2tb.ai.m.3month_ip_99p": { tier: "Target Pro 99%", cls: "t-ok", label: "Target Pro 2TB · 3 Bln Diskon 99%" },
+      "com.google.gemini.20tb.ai.m.3month_ip_99p": { tier: "Probe Ultra 20TB 99%", cls: "t-ok", label: "Probe AI Ultra (20 TB / 5x) · 3 Bln Diskon 99%" },
+      "com.google.gemini.20tb.m.3month_ip_99p": { tier: "Probe Ultra 20TB 99%", cls: "t-ok", label: "Probe AI Ultra (20 TB / 5x, tanpa .ai) · 3 Bln Diskon 99%" },
+      "com.google.gemini.2tb.ai.m.1month_ip_99p": { tier: "Probe Pro 5TB 99%", cls: "t-ok", label: "Probe AI Pro (5 TB) · 1 Bln Diskon 99%" },
+      "com.google.gemini.30tb.ai.m.3month_ip_99p": { tier: "Probe Ultra 30TB 99%", cls: "t-ok", label: "Probe AI Ultra (30 TB / 5x-20x) · 3 Bln Diskon 99%" },
+      "com.google.gemini.30tb.ai.pro.m.3month_ip_99p": { tier: "Probe Ultra 30TB 99%", cls: "t-ok", label: "Probe AI Ultra (30 TB .ai.pro.m) · 3 Bln Diskon 99%" },
+      "com.google.gemini.ai.ultra.m.3month_ip_99p": { tier: "Probe Ultra 30TB 99%", cls: "t-ok", label: "Probe AI Ultra (ai.ultra.m) · 3 Bln Diskon 99%" },
+      "com.google.gemini.2tb.ai.m.3month_ip_99p": { tier: "Target Pro 99%", cls: "t-ok", label: "Target Pro 2TB · 3 Bln Diskon 99% (Legacy)" },
       "g1.2tb.ai.12months_ip_90p": { tier: "Target Pro 90%", cls: "t-ok", label: "Target Pro 2TB · 12 Bln Diskon 90%" },
       "g1.2tb.ai.annual": { tier: "Target Pro", cls: "t-ok", label: "Target Pro 2TB · Tahunan" },
       "g1.2tb.1month_eft": { tier: "Target Pro", cls: "t-ok", label: "Target Pro 2TB · Uji Coba 1 Bln" },
@@ -873,6 +965,7 @@ function createG1MappingConfig(store) {
   report.scan.skus.forEach(function (row) { if (engine.validSku(row.id)) candidates[row.id] = true; });
   var candidateRules = config.rules.concat(engine.defaults());
   presetCatalog.forEach(function (preset) { candidateRules = candidateRules.concat(preset.rules); });
+  PROBE_TARGETS.forEach(function (p) { candidates[p.id] = true; });
   candidateRules.forEach(function (rule) {
     if (engine.validSku(rule.from)) candidates[rule.from] = true;
     if (engine.validSku(rule.to)) candidates[rule.to] = true;
@@ -880,21 +973,69 @@ function createG1MappingConfig(store) {
   function revisionInput() {
     return "<input type=hidden name=revision value=\"" + escape(config.revision) + "\">";
   }
+  function detectSelectedSlot(activeRules, selectedTarget) {
+    if (!activeRules.length) return "auto";
+    var matching = activeRules.filter(function (r) { return r.to === selectedTarget; });
+    if (!matching.length) return "auto";
+    var froms = matching.map(function (r) { return r.from; });
+    var has20 = froms.indexOf("g1.ios.20tb.m.v2") !== -1;
+    var has30 = froms.indexOf("g1.ios.30tb.ai.pro.m") !== -1;
+    var hasAiPro = froms.indexOf("g1.ios.ai.2tb.m.ip_3mo_75p.acq") !== -1 || froms.indexOf("g1.ios.2tb.ai.m") !== -1;
+    var hasHelium = froms.indexOf("g1.ios.helium.m.3month_ip_75p.acq") !== -1 || froms.indexOf("g1.ios.helium.m") !== -1;
+    var hasAnnual = froms.indexOf("g1.ios.2tb.a.1year_ip_5p") !== -1 || froms.indexOf("g1.ios.2tb.a") !== -1;
+    if (hasAiPro && hasHelium && has20 && has30) return "all-monthly";
+    if (has20 && has30 && !hasAiPro) return "ultra-both";
+    if (has20 && matching.length === 1) return "ultra-20tb";
+    if (has30 && matching.length === 1) return "ultra-30tb";
+    if (hasAiPro && !has20) return "ai-pro-m";
+    if (hasHelium && !hasAiPro) return "helium-m";
+    if (hasAnnual) return "pro-2tb-a";
+    return "auto";
+  }
   function twoChannelsSection() {
     var activeRules = validConfig ? config.rules.filter(function (r) { return r.enabled; }) : [];
-    var hasJalur1 = activeRules.some(function (r) { return r.to === "com.google.gemini.2tb.ai.m.3month_ip_99p"; });
+    var currentTarget = activeRules.length ? activeRules[0].to : PROBE_TARGETS[0].id;
+    var hasJalur1 = activeRules.some(function (r) { return r.to.indexOf("99p") !== -1; });
     var hasJalur2 = activeRules.some(function (r) { return r.to === "g1.ios.30tb.m" || r.to === "g1.ios.20tb.m" || r.to === "g1.ios.2tb.y"; });
     var dis = !writable || !validConfig ? " disabled" : "";
+    var selectedSlot = detectSelectedSlot(activeRules, currentTarget);
+    var probeOptions = PROBE_TARGETS.filter(function (p) { return p.group === "probe"; }).map(function (p) {
+      return "<option value=\"" + escape(p.id) + "\"" + (currentTarget === p.id ? " selected" : "") + ">" +
+        escape(p.id + " — " + p.title) + "</option>";
+    }).join("");
+    var otherOptions = PROBE_TARGETS.filter(function (p) { return p.group !== "probe"; }).map(function (p) {
+      return "<option value=\"" + escape(p.id) + "\"" + (currentTarget === p.id ? " selected" : "") + ">" +
+        escape(p.id + " — " + p.title) + "</option>";
+    }).join("");
+    var slotOptions = PROBE_SLOTS.map(function (s) {
+      return "<option value=\"" + escape(s.id) + "\"" + (selectedSlot === s.id ? " selected" : "") + ">" +
+        escape(s.label) + "</option>";
+    }).join("");
+    var activeSummary = activeRules.length ? activeRules.map(function (r) {
+      return "<li><code>" + escape(r.from) + "</code> → <code>" + escape(r.to) + "</code></li>";
+    }).join("") : "<li class=muted>Belum ada aturan aktif.</li>";
+    var slotHint = activeRules.length ? buildSlotRules(detectSelectedSlot(activeRules, currentTarget), currentTarget).hint : "Pilih target probe &amp; slot di dropdown lalu tekan Terapkan.";
     return "<section class=ch-grid>" +
       "<article class=\"card ch-card" + (hasJalur1 ? " ch-active" : "") + "\">" +
-        "<div class=card-head><div><h2>Jalur 1 · AI Pro Diskon 99% (3 Bulan)</h2>" +
-        "<div class=sub-txt>Target: <code>com.google.gemini.2tb.ai.m.3month_ip_99p</code></div></div>" +
-        "<span class=\"tag " + (hasJalur1 ? "t-ok" : "t-dim") + "\">" + (hasJalur1 ? "Aktif" : "Nonaktif") + "</span></div>" +
-        "<p class=ch-price><strong>Rp 3.000/bln</strong> (ID) · ₹10/bln (IN) · $0.29/bln (US) · ₺5.39/bln (TR)</p>" +
-        "<p class=muted>Bekerja di hampir semua region Apple ID (tanpa perlu ganti Google region). Jika mode <b>Slot Tunggal</b> aktif, klik tombol <b>Ultra 20TB</b> di halaman Google One untuk memunculkan pop-up Pro Rp 3.000/bln.</p>" +
+        "<div class=card-head><div><h2>Jalur 1 · Uji Kandidat StoreKit 2 (99% Off)</h2>" +
+        "<div class=sub-txt>Pilih SKU kandidat tujuan &amp; tombol pemicu di aplikasi Google One</div></div>" +
+        "<span class=\"tag " + (hasJalur1 ? "t-ok" : "t-dim") + "\">" + (hasJalur1 ? "Aktif" : "Siap") + "</span></div>" +
+        "<div class=active-map><div class=sub-txt>Aturan aktif sekarang:</div><ul class=map-list>" + activeSummary + "</ul>" +
+        "<div class=hint-txt>" + slotHint + "</div></div>" +
+        "<form method=get action=\"" + ROOT + "\" class=probe-form>" +
+          "<label>1. Pilih Target SKU Tujuan (Dropdown)" +
+            "<select name=probe_target" + dis + ">" +
+              "<optgroup label=\"6 Kandidat Baru · StoreKit 2 (Diskon 99%)\">" + probeOptions + "</optgroup>" +
+              "<optgroup label=\"Turki &amp; Legacy\">" + otherOptions + "</optgroup>" +
+            "</select>" +
+          "</label>" +
+          "<label>2. Pilih Slot Tombol di Aplikasi" +
+            "<select name=probe_slot" + dis + ">" + slotOptions + "</select>" +
+          "</label>" +
+          "<div class=ch-actions><button class=primary type=submit" + dis + ">Terapkan Target &amp; Slot Pilihan</button></div>" +
+        "</form>" +
         "<form method=get action=\"" + ROOT + "\" class=ch-actions>" +
-          "<button class=primary type=submit name=jalur value=pro99-20tb" + dis + ">Aktifkan Slot Tunggal (Via 20TB · Anti-Bentrok)</button>" +
-          "<button type=submit name=jalur value=pro99-all" + dis + ">Aktifkan di Semua Slot Pro &amp; AI Plus</button>" +
+          "<button type=submit name=jalur value=probe-multi" + dis + ">Mode Multi-Probe (Tes 4 Kandidat di 4 Tombol Sekaligus)</button>" +
         "</form>" +
       "</article>" +
       "<article class=\"card ch-card" + (hasJalur2 ? " ch-active" : "") + "\">" +
@@ -902,10 +1043,10 @@ function createG1MappingConfig(store) {
         "<div class=sub-txt>Wajib login <b>Apple ID Turki (TR)</b> di App Store Media &amp; Pembelian</div></div>" +
         "<span class=\"tag " + (hasJalur2 ? "t-ok" : "t-dim") + "\">" + (hasJalur2 ? "Aktif" : "Nonaktif") + "</span></div>" +
         "<p class=ch-price><strong>Ultra 30TB</strong> ₺2.949,99/bln · <strong>Ultra 20TB</strong> ₺1.989,99/bln · <strong>2TB Tahunan</strong> ₺499,99/thn</p>" +
-        "<p class=muted>Satu-satunya jalur True Ultra (20TB / 30TB) yang masih hidup di Apple StoreKit iOS memakai SKU legacy tanpa akhiran <code>.v2</code> / <code>.ai.pro</code>.</p>" +
+        "<p class=muted>Satu-satunya jalur True Ultra (20TB / 30TB) yang memakai SKU legacy tanpa akhiran <code>.v2</code> / <code>.ai.pro</code>.</p>" +
         "<form method=get action=\"" + ROOT + "\" class=ch-actions>" +
           "<button class=primary type=submit name=jalur value=turki-all" + dis + ">Aktifkan Jalur 2 (Khusus Ultra &amp; 2TB Turki)</button>" +
-          "<button type=submit name=jalur value=combo" + dis + ">Aktifkan Gabungan (Jalur 1 Pro + Jalur 2 Ultra)</button>" +
+          "<button type=submit name=jalur value=combo" + dis + ">Aktifkan Gabungan (Pro 1 Bln 99% + Ultra Turki)</button>" +
         "</form>" +
       "</article>" +
     "</section>";
@@ -1054,7 +1195,12 @@ function createG1MappingConfig(store) {
     ".ch-card{margin:0}",
     ".ch-active{border-color:#2b6b45}",
     ".ch-price{font-size:13.5px;color:#ececf1;margin:8px 0 4px}",
-    ".ch-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}",
+    ".ch-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}",
+    ".active-map{background:#0f1116;border:1px solid #232329;border-radius:8px;padding:10px 12px;margin:10px 0}",
+    ".map-list{margin:4px 0 6px;padding-left:16px;font-size:12px;line-height:1.5}",
+    ".hint-txt{font-size:12.5px;color:#93c5fd;font-weight:500}",
+    ".probe-form{display:flex;flex-direction:column;gap:10px;margin-top:8px}",
+    ".probe-form label{font-size:12px;font-weight:600;color:#9ca3af;display:block}",
     ".preset-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}",
     ".preset{margin:0}",
     "fieldset{min-width:0;margin:0;border:1px solid #232329;border-radius:8px;padding:12px;background:#16161b}",

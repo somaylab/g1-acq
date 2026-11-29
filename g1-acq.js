@@ -523,14 +523,13 @@ function createG1MappingConfig(store) {
     Object.keys(found).sort().slice(0, SCAN_LIMIT).forEach(function (id) {
       console.log("[g1-acq] " + id + " x" + found[id]);
     });
-    if (typeof $httpClient !== "undefined" && isText) {
-      captureAppDump(text, found, now, safeRoute(url));
+    if (typeof $httpClient !== "undefined") {
+      captureAppDump(isText ? text : "", found, now, safeRoute(url));
     }
   }
 
   function captureAppDump(decodedText, found, now, routePath) {
-    var shouldCapture = Object.keys(found).length > 0 || routePath === "/ai" || routePath === "/plans";
-    if (!shouldCapture || !decodedText) return;
+    var shouldCapture = !!(decodedText && (Object.keys(found).length > 0 || routePath === "/ai" || routePath === "/plans"));
     try {
       if (typeof $persistentStore === "undefined" || typeof $persistentStore.read !== "function" ||
           typeof $persistentStore.write !== "function") return;
@@ -541,6 +540,38 @@ function createG1MappingConfig(store) {
         prev = {};
       }
       if (!prev || prev.schemaVersion !== 1) prev = {};
+      var recentTraces = Array.isArray(prev.recentTraces) ? prev.recentTraces.slice(-11) : [];
+      var rawPath = String(url || "").replace(/^https:\/\/one\.google\.com/, "").slice(0, 320);
+      var reqBody = (typeof $request === "object" && $request && typeof $request.body === "string") ?
+        $request.body.slice(0, 350).replace(/[\r\n\t]+/g, " ") : "";
+      var respHead = (decodedText || "").slice(0, 260).replace(/[\r\n\t]+/g, " ");
+      recentTraces.push({
+        at: now,
+        method: (typeof $request === "object" && $request && $request.method) ? String($request.method) : "GET",
+        route: routePath,
+        rawPath: rawPath,
+        bodyLength: decodedText ? decodedText.length : 0,
+        skuCount: Object.keys(found).length,
+        reqBody: reqBody,
+        respPreview: routePath === "/ai" ? "[/ai HTML payload]" : respHead
+      });
+      if (!shouldCapture) {
+        var traceOnlyPayload = {
+          schemaVersion: 1,
+          updatedAt: now,
+          allTokens: Array.isArray(prev.allTokens) ? prev.allTokens.slice(0, 300) : [],
+          skuContexts: prev.skuContexts && typeof prev.skuContexts === "object" && !Array.isArray(prev.skuContexts) ? prev.skuContexts : {},
+          snapshots: Array.isArray(prev.snapshots) ? prev.snapshots.slice(-6) : [],
+          recentTraces: recentTraces.slice(-12)
+        };
+        var encodedTrace = JSON.stringify(traceOnlyPayload);
+        while (encodedTrace.length > 42000 && traceOnlyPayload.snapshots.length > 1) {
+          traceOnlyPayload.snapshots.shift();
+          encodedTrace = JSON.stringify(traceOnlyPayload);
+        }
+        $persistentStore.write(encodedTrace, DUMP_KEY);
+        return;
+      }
       var contexts = prev.skuContexts && typeof prev.skuContexts === "object" && !Array.isArray(prev.skuContexts) ?
         prev.skuContexts : Object.create(null);
       var allTokensMap = Object.create(null);
@@ -586,12 +617,20 @@ function createG1MappingConfig(store) {
         }
       });
       var catalogBlocks = [];
-      ["g1.ios.30tb.ai.pro.m", "g1.ios.20tb.m.v2", "Google AI Ultra", "PREMIUM_AI_PRO"].forEach(function (anchor) {
-        var aPos = decodedText.indexOf(anchor);
+      [
+        { anchor: "g1.ios.30tb.ai.pro.m", mode: "first" },
+        { anchor: "g1.ios.20tb.m.v2", mode: "first" },
+        { anchor: "g1.ios.20tb.m.v2", mode: "last" },
+        { anchor: "g1.ios.ai.2tb.m.ip_3mo_75p.acq", mode: "last" },
+        { anchor: "Google AI Ultra", mode: "first" },
+        { anchor: "PREMIUM_AI_PRO", mode: "first" }
+      ].forEach(function (spec) {
+        var aPos = spec.mode === "last" ? decodedText.lastIndexOf(spec.anchor) : decodedText.indexOf(spec.anchor);
         if (aPos === -1) return;
+        var label = spec.mode === "last" ? spec.anchor + "#last" : spec.anchor;
         var block = decodedText.slice(Math.max(0, aPos - 1500), Math.min(decodedText.length, aPos + 2000))
           .replace(/[\r\n\t]+/g, " ").replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[email]");
-        catalogBlocks.push({ anchor: anchor, snippet: block });
+        catalogBlocks.push({ anchor: label, snippet: block });
       });
       var snapshots = Array.isArray(prev.snapshots) ? prev.snapshots.slice(-5) : [];
       snapshots.push({
@@ -600,7 +639,7 @@ function createG1MappingConfig(store) {
         length: decodedText.length,
         skuCount: Object.keys(found).length,
         excerpts: excerpts,
-        catalogBlocks: catalogBlocks.slice(0, 4)
+        catalogBlocks: catalogBlocks.slice(0, 6)
       });
       var contextKeys = Object.keys(contexts).sort().slice(0, 60);
       var trimmedContexts = {};
@@ -610,7 +649,8 @@ function createG1MappingConfig(store) {
         updatedAt: now,
         allTokens: Object.keys(allTokensMap).sort().slice(0, 300),
         skuContexts: trimmedContexts,
-        snapshots: snapshots.slice(-6)
+        snapshots: snapshots.slice(-6),
+        recentTraces: recentTraces.slice(-12)
       };
       var encoded = JSON.stringify(payload);
       while (encoded.length > 42000 && payload.snapshots.length > 1) {
