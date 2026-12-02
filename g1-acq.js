@@ -618,11 +618,10 @@ function createG1MappingConfig(store) {
       });
       var catalogBlocks = [];
       [
-        { anchor: "g1.ios.30tb.ai.pro.m", mode: "first" },
-        { anchor: "g1.ios.20tb.m.v2", mode: "first" },
-        { anchor: "g1.ios.20tb.m.v2", mode: "last" },
+        { anchor: "g1.ios.ai.2tb.m.ip_3mo_75p.acq", mode: "first" },
         { anchor: "g1.ios.ai.2tb.m.ip_3mo_75p.acq", mode: "last" },
-        { anchor: "Google AI Ultra", mode: "first" },
+        { anchor: "g1.ios.helium.m.3month_ip_75p.acq", mode: "last" },
+        { anchor: "g1.ios.2tb.m.1month_ip_75p", mode: "last" },
         { anchor: "PREMIUM_AI_PRO", mode: "first" }
       ].forEach(function (spec) {
         var aPos = spec.mode === "last" ? decodedText.lastIndexOf(spec.anchor) : decodedText.indexOf(spec.anchor);
